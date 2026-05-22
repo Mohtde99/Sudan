@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Audio } from 'expo-av';
+import { createAudioPlayer, AudioPlayer } from 'expo-audio';
 import axios from 'axios';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
@@ -32,14 +32,16 @@ export default function SurahReader() {
   const [audioAyahs, setAudioAyahs] = useState<Ayah[]>([]);
   const [loading, setLoading] = useState(true);
   const [fontSize, setFontSize] = useState(24);
-  const [sound, setSound] = useState<Audio.Sound | null>(null);
+  const [player, setPlayer] = useState<AudioPlayer | null>(null);
   const [playingAyah, setPlayingAyah] = useState<number | null>(null);
 
   useEffect(() => {
     fetchSurah();
     return () => {
-      if (sound) {
-        sound.unloadAsync();
+      if (player) {
+        try {
+          player.remove();
+        } catch {}
       }
     };
   }, [id]);
@@ -61,28 +63,29 @@ export default function SurahReader() {
 
   const playAyah = async (ayahNumber: number, audioUrl: string) => {
     try {
-      if (sound) {
-        await sound.unloadAsync();
+      if (player) {
+        try {
+          player.remove();
+        } catch {}
       }
 
       if (playingAyah === ayahNumber) {
         setPlayingAyah(null);
-        setSound(null);
+        setPlayer(null);
         return;
       }
 
-      const { sound: newSound } = await Audio.Sound.createAsync(
-        { uri: audioUrl },
-        { shouldPlay: true }
-      );
+      const newPlayer = createAudioPlayer({ uri: audioUrl });
+      newPlayer.play();
 
-      newSound.setOnPlaybackStatusUpdate((status) => {
-        if (status.isLoaded && status.didJustFinish) {
+      // Listen to playback status to clear playing state on finish
+      newPlayer.addListener('playbackStatusUpdate', (status: any) => {
+        if (status?.didJustFinish) {
           setPlayingAyah(null);
         }
       });
 
-      setSound(newSound);
+      setPlayer(newPlayer);
       setPlayingAyah(ayahNumber);
     } catch (error) {
       console.error('Audio playback error:', error);

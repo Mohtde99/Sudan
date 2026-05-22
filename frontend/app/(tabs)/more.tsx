@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Location from 'expo-location';
-import { magnetometer } from 'expo-sensors';
+import { Magnetometer } from 'expo-sensors';
 
 interface MenuItem {
   title: string;
@@ -44,8 +44,21 @@ export default function MoreScreen() {
       );
       setQiblaDirection(qiblaAngle);
 
-      magnetometer.setUpdateInterval(100);
-      magnetometer.addListener((data) => {
+      // Check if magnetometer is available (not on web)
+      if (Platform.OS === 'web') {
+        Alert.alert('غير متاح', 'البوصلة غير متاحة في المتصفح. استخدم تطبيق الموبايل.');
+        return;
+      }
+
+      const isAvailable = await Magnetometer.isAvailableAsync();
+      if (!isAvailable) {
+        Alert.alert('خطأ', 'البوصلة غير متاحة في هذا الجهاز');
+        setShowQibla(false);
+        return;
+      }
+
+      Magnetometer.setUpdateInterval(100);
+      Magnetometer.addListener((data) => {
         const angle = Math.atan2(data.y, data.x) * (180 / Math.PI);
         setHeading(angle);
       });
@@ -57,7 +70,11 @@ export default function MoreScreen() {
   };
 
   const stopCompass = () => {
-    magnetometer.removeAllListeners();
+    try {
+      Magnetometer.removeAllListeners();
+    } catch (e) {
+      // ignore
+    }
   };
 
   const calculateQiblaDirection = (lat: number, lon: number): number => {

@@ -151,16 +151,17 @@ async def get_daily_hadith():
             async with session.get(f"https://api.hadith.gading.dev/books/muslim/{hadith_number}") as response:
                 if response.status == 200:
                     data = await response.json()
-                    if data.get("data"):
-                        hadith_data = data["data"]
+                    # API response: data.data.contents = { number, arab, id }
+                    contents = (data.get("data") or {}).get("contents") or {}
+                    if contents.get("arab"):
                         return {
-                            "id": str(hadith_data.get("number", "")),
-                            "text": hadith_data.get("arab", ""),
-                            "translation": hadith_data.get("id", ""),
+                            "id": str(contents.get("number", "")),
+                            "text": contents.get("arab", ""),
+                            "translation": contents.get("id", ""),
                             "narrator": "Muslim",
                             "source": "Sahih Muslim",
                             "book": "muslim",
-                            "number": str(hadith_data.get("number", ""))
+                            "number": str(contents.get("number", ""))
                         }
         
         # Fallback hadith
@@ -207,7 +208,7 @@ async def get_tasbih_stats(user_id: str, days: int = 7):
         counts = await db.tasbih_counts.find({
             "user_id": user_id,
             "date": {"$gte": start_date}
-        }).to_list(1000)
+        }, {"_id": 0}).to_list(1000)
         
         total_count = sum(c.get("count", 0) for c in counts)
         
@@ -237,7 +238,7 @@ async def get_reading_progress(user_id: str):
     try:
         progress = await db.reading_progress.find({
             "user_id": user_id
-        }).sort("timestamp", -1).to_list(100)
+        }, {"_id": 0}).sort("timestamp", -1).to_list(100)
         
         total_pages = sum(p.get("pages_read", 0) for p in progress)
         
