@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Dimensions, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,10 +18,13 @@ interface FeatureCardProps {
 }
 
 interface DailyHadith {
+  id?: string;
   text: string;
   translation?: string;
   narrator: string;
   source: string;
+  book?: string;
+  number?: string;
 }
 
 function FeatureCard({ title, icon, route, gradient }: FeatureCardProps) {
@@ -45,11 +48,7 @@ export default function HomeScreen() {
   const [hadith, setHadith] = useState<DailyHadith | null>(null);
   const [loadingHadith, setLoadingHadith] = useState(true);
 
-  useEffect(() => {
-    fetchDailyHadith();
-  }, []);
-
-  const fetchDailyHadith = async () => {
+  const fetchDailyHadith = useCallback(async () => {
     try {
       setLoadingHadith(true);
       const response = await axios.get(`${BACKEND_URL}/api/hadith/daily`);
@@ -61,7 +60,13 @@ export default function HomeScreen() {
     } finally {
       setLoadingHadith(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    fetchDailyHadith(); 
+  }, [fetchDailyHadith]);
+
+  
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -93,14 +98,26 @@ export default function HomeScreen() {
                 </View>
               ) : hadith ? (
                 <>
-                  <Text style={styles.dailyCardContent} numberOfLines={4}>
+                  <Text style={styles.dailyCardContent}>
                     {hadith.text}
                   </Text>
+                  {hadith.translation ? (
+                    <Text style={styles.dailyCardTranslation}>{hadith.translation}</Text>
+                  ) : null}
                   <View style={styles.hadithMeta}>
-                    <Text style={styles.hadithSource}>
-                      {hadith.narrator} - {hadith.source}
+                    <Text style={styles.hadithSource} numberOfLines={2}>
+                      {hadith.source} • {hadith.narrator}
                     </Text>
+                    {hadith.book && hadith.number ? (
+                      <Text style={styles.hadithReference}>
+                        {hadith.book.toUpperCase()} #{hadith.number}
+                      </Text>
+                    ) : null}
                   </View>
+                  <TouchableOpacity style={styles.refreshButton} onPress={fetchDailyHadith} activeOpacity={0.8}>
+                    <Ionicons name="reload" size={18} color="#FFFFFF" />
+                    <Text style={styles.refreshText}>تحديث الحديث</Text>
+                  </TouchableOpacity>
                 </>
               ) : (
                 <Text style={styles.dailyCardContent}>
@@ -136,7 +153,7 @@ export default function HomeScreen() {
             <FeatureCard
               title="المحاضرات"
               icon="headset"
-              route="/(tabs)/more"
+              route="/lectures"
               gradient={['#C0392B', '#E74C3C']}
             />
             <FeatureCard
@@ -232,6 +249,35 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     opacity: 0.8,
     textAlign: 'right',
+  },
+  hadithReference: {
+    fontSize: 12,
+    color: '#D4AF37',
+    marginTop: 4,
+    textAlign: 'right',
+  },
+  dailyCardTranslation: {
+    marginTop: 10,
+    color: '#FFFFFF',
+    opacity: 0.85,
+    fontStyle: 'italic',
+    textAlign: 'right',
+  },
+  refreshButton: {
+    marginTop: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-end',
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    borderRadius: 14,
+  },
+  refreshText: {
+    marginLeft: 8,
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '600',
   },
   loadingContainer: {
     flexDirection: 'row',

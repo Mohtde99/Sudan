@@ -80,3 +80,8 @@ memory/test_credentials.md
 
 # Mobile development
 android-sdk/
+
+# Local env and build caches
+*.env
+.env
+frontend/.metro-cache/

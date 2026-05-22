@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,7 +7,7 @@ import * as Location from 'expo-location';
 import axios from 'axios';
 import { format } from 'date-fns';
 
-const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+const SAUDI_TIMEZONE = 'Asia/Riyadh';
 
 interface PrayerTimes {
   fajr: string;
@@ -18,14 +18,8 @@ interface PrayerTimes {
   isha: string;
 }
 
-interface LocationCoords {
-  latitude: number;
-  longitude: number;
-}
-
 export default function PrayerScreen() {
   const [prayerTimes, setPrayerTimes] = useState<PrayerTimes | null>(null);
-  const [location, setLocation] = useState<LocationCoords | null>(null);
   const [loading, setLoading] = useState(true);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [nextPrayer, setNextPrayer] = useState<{ name: string; time: string } | null>(null);
@@ -33,21 +27,20 @@ export default function PrayerScreen() {
   useEffect(() => {
     requestLocationAndFetchPrayers();
     
-    // Update time every second
     const timer = setInterval(() => {
       setCurrentTime(new Date());
     }, 1000);
 
     return () => clearInterval(timer);
-  }, []);
+  }, [requestLocationAndFetchPrayers]);
 
   useEffect(() => {
     if (prayerTimes) {
       calculateNextPrayer();
     }
-  }, [prayerTimes, currentTime]);
+  }, [calculateNextPrayer, prayerTimes]);
 
-  const requestLocationAndFetchPrayers = async () => {
+  const requestLocationAndFetchPrayers = useCallback(async () => {
     try {
       // Request location permission
       const { status } = await Location.requestForegroundPermissionsAsync();
@@ -59,7 +52,8 @@ export default function PrayerScreen() {
           [{ text: 'حسناً' }]
         );
         // Use default location (Mecca)
-        fetchPrayerTimes(21.4225, 39.8262);
+        const defaultCoords = { latitude: 21.4225, longitude: 39.8262 };
+        await fetchPrayerTimes(defaultCoords.latitude, defaultCoords.longitude);
         return;
       }
 
@@ -73,26 +67,41 @@ export default function PrayerScreen() {
         longitude: locationResult.coords.longitude,
       };
       
-      setLocation(coords);
       await fetchPrayerTimes(coords.latitude, coords.longitude);
     } catch (error) {
       console.error('Location error:', error);
       // Fallback to Mecca coordinates
-      fetchPrayerTimes(21.4225, 39.8262);
+      const fallbackCoords = { latitude: 21.4225, longitude: 39.8262 };
+      await fetchPrayerTimes(fallbackCoords.latitude, fallbackCoords.longitude);
     }
-  };
+  }, [fetchPrayerTimes]);
 
-  const fetchPrayerTimes = async (lat: number, lon: number) => {
+  const fetchPrayerTimes = useCallback(async (lat: number, lon: number) => {
     try {
       setLoading(true);
-      const response = await axios.post(`${BACKEND_URL}/api/prayer-times`, {
-        latitude: lat,
-        longitude: lon,
-        date: format(new Date(), 'yyyy-MM-dd'),
+      const timestamp = Math.floor(Date.now() / 1000);
+      const response = await axios.get(`https://api.aladhan.com/v1/timings/${timestamp}`, {
+        params: {
+          latitude: lat,
+          longitude: lon,
+          method: 4,
+          timezonestring: SAUDI_TIMEZONE,
+          school: 0,
+        },
       });
 
-      if (response.data && response.data.times) {
-        setPrayerTimes(response.data.times);
+      const timings = response?.data?.data?.timings;
+      if (timings) {
+        setPrayerTimes({
+          fajr: timings.Fajr,
+          sunrise: timings.Sunrise,
+          dhuhr: timings.Dhuhr,
+          asr: timings.Asr,
+          maghrib: timings.Maghrib,
+          isha: timings.Isha,
+        });
+      } else {
+        throw new Error('Invalid prayer timings response');
       }
     } catch (error) {
       console.error('Prayer times error:', error);
@@ -100,9 +109,9 @@ export default function PrayerScreen() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const calculateNextPrayer = () => {
+  const calculateNextPrayer = useCallback(() => {
     if (!prayerTimes) return;
 
     const now = currentTime;
@@ -127,9 +136,8 @@ export default function PrayerScreen() {
       }
     }
 
-    // If no prayer found, next is Fajr tomorrow
     setNextPrayer(prayers[0]);
-  };
+  }, [currentTime, prayerTimes]);
 
   const getTimeUntilNextPrayer = () => {
     if (!nextPrayer) return '';

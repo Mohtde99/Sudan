@@ -11,6 +11,7 @@ import uuid
 from datetime import datetime, timedelta
 import aiohttp
 from prayer_times import PrayerTimesCalculator
+from islamic_content import DAILY_QUESTIONS, ASMA_ALLAH, LECTURES, LECTURE_CATEGORIES
 
 
 ROOT_DIR = Path(__file__).parent
@@ -153,12 +154,31 @@ async def get_daily_hadith():
         # Using a simple rotation based on day of year
         day_of_year = datetime.now().timetuple().tm_yday
         hadith_number = (day_of_year % 50) + 1  # Rotate through 50 hadiths
-        
+
         async with aiohttp.ClientSession() as session:
-            async with session.get(f"https://api.hadith.gading.dev/books/muslim/{hadith_number}") as response:
+            # Prefer the Sutanlab endpoint when available
+            sutanlab_url = f"https://api.hadith.sutanlab.id/books/muslim?range={hadith_number}-{hadith_number}"
+            async with session.get(sutanlab_url, timeout=15) as response:
                 if response.status == 200:
                     data = await response.json()
-                    # API response: data.data.contents = { number, arab, id }
+                    contents = (data.get("data") or {}).get("contents") or []
+                    if contents and contents[0].get("arab"):
+                        item = contents[0]
+                        return {
+                            "id": str(item.get("number", "")),
+                            "text": item.get("arab", ""),
+                            "translation": item.get("id", ""),
+                            "narrator": "Muslim",
+                            "source": "Sahih Muslim",
+                            "book": "muslim",
+                            "number": str(item.get("number", ""))
+                        }
+
+            # If Sutanlab fails, try gading.dev as a secondary source.
+            fallback_url = f"https://api.hadith.gading.dev/books/muslim/{hadith_number}"
+            async with session.get(fallback_url, timeout=15) as response:
+                if response.status == 200:
+                    data = await response.json()
                     contents = (data.get("data") or {}).get("contents") or {}
                     if contents.get("arab"):
                         return {
@@ -170,7 +190,7 @@ async def get_daily_hadith():
                             "book": "muslim",
                             "number": str(contents.get("number", ""))
                         }
-        
+
         # Fallback hadith
         return {
             "id": "1",
@@ -255,6 +275,45 @@ async def get_reading_progress(user_id: str):
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error fetching progress: {str(e)}")
+
+# Daily Question Endpoint
+@api_router.get("/daily-question")
+async def get_daily_question():
+    """Get daily Islamic question (rotates by day of year)"""
+    day_of_year = datetime.now().timetuple().tm_yday
+    index = (day_of_year - 1) % len(DAILY_QUESTIONS)
+    question = DAILY_QUESTIONS[index]
+    return {
+        "date": datetime.now().strftime("%Y-%m-%d"),
+        "day_number": day_of_year,
+        **question
+    }
+
+# Asma Allah Al-Husna Endpoint
+@api_router.get("/asma-allah")
+async def get_asma_allah():
+    """Get the 99 names of Allah"""
+    return {
+        "count": len(ASMA_ALLAH),
+        "names": ASMA_ALLAH
+    }
+
+# Lectures Endpoints
+@api_router.get("/lectures")
+async def get_lectures(category: Optional[str] = None):
+    """Get Islamic lectures, optionally filtered by category"""
+    if category and category != "الكل":
+        filtered = [l for l in LECTURES if l["category"] == category]
+        return {"categories": LECTURE_CATEGORIES, "lectures": filtered}
+    return {"categories": LECTURE_CATEGORIES, "lectures": LECTURES}
+
+@api_router.get("/lectures/{lecture_id}")
+async def get_lecture(lecture_id: str):
+    """Get a specific lecture by ID"""
+    for lecture in LECTURES:
+        if lecture["id"] == lecture_id:
+            return lecture
+    raise HTTPException(status_code=404, detail="Lecture not found")
 
 # Include the router in the main app
 app.include_router(api_router)
