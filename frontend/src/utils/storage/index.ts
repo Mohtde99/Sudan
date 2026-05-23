@@ -88,3 +88,4 @@ export const storage = new Storage();
 
 // Compile-time guard: any new method must be declared in storage-base.ts first.
 type _NoExtras = AssertNoExtras<Exclude<keyof Storage, keyof StorageBase>>;
+const _noExtrasCheck: _NoExtras = undefined as never;
