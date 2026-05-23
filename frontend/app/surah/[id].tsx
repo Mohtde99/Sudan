@@ -55,8 +55,6 @@ export default function SurahReader() {
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
   const flatListRef = useRef<FlatList<Page> | null>(null);
 
-  const surahNum = parseInt(id || '1');
-
   const fetchSurah = useCallback(async () => {
     try {
       setLoading(true);
@@ -76,10 +74,10 @@ export default function SurahReader() {
     fetchSurah();
     return () => {
       try {
-        playerRef.current?.pause?.();
-        playerRef.current?.remove?.();
+        soundRef.current?.stopAsync?.();
+        soundRef.current?.unloadAsync?.();
       } catch {}
-      playerRef.current = null;
+      soundRef.current = null;
     };
   }, [fetchSurah]);
 

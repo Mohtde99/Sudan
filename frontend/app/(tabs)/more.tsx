@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import { Magnetometer } from 'expo-sensors';
 
@@ -15,20 +16,12 @@ interface MenuItem {
 }
 
 export default function MoreScreen() {
+  const router = useRouter();
   const [showQibla, setShowQibla] = useState(false);
   const [qiblaDirection, setQiblaDirection] = useState(0);
   const [heading, setHeading] = useState(0);
 
-  useEffect(() => {
-    if (showQibla) {
-      startCompass();
-    } else {
-      stopCompass();
-    }
-    return () => stopCompass();
-  }, [showQibla]);
-
-  const startCompass = async () => {
+  const startCompass = useCallback(async () => {
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
@@ -69,13 +62,22 @@ export default function MoreScreen() {
     }
   };
 
-  const stopCompass = () => {
+  const stopCompass = useCallback(() => {
     try {
       Magnetometer.removeAllListeners();
-    } catch (e) {
+    } catch {
       // ignore
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (showQibla) {
+      startCompass();
+    } else {
+      stopCompass();
+    }
+    return () => stopCompass();
+  }, [showQibla, startCompass, stopCompass]);
 
   const calculateQiblaDirection = (lat: number, lon: number): number => {
     // Kaaba coordinates
@@ -118,14 +120,21 @@ export default function MoreScreen() {
       subtitle: 'استمع إلى المحاضرات والدروس',
       icon: 'headset',
       gradient: ['#C0392B', '#E74C3C'],
-      onPress: () => Alert.alert('قريباً', 'هذه الميزة قيد التطوير'),
+      onPress: () => router.push('/lectures' as any),
     },
     {
-      title: 'الإحصائيات',
-      subtitle: 'تتبع تقدمك اليومي',
-      icon: 'stats-chart',
+      title: 'أسماء الله الحسنى',
+      subtitle: 'تعرف على أسماء الله 99',
+      icon: 'star',
+      gradient: ['#D4AF37', '#F39C12'],
+      onPress: () => router.push('/(tabs)/asma-allah' as any),
+    },
+    {
+      title: 'الحديث الشريف',
+      subtitle: 'استمع لأحاديث النبي الكريم',
+      icon: 'book',
       gradient: ['#8E44AD', '#9B59B6'],
-      onPress: () => Alert.alert('قريباً', 'هذه الميزة قيد التطوير'),
+      onPress: () => router.push('/hadith' as any),
     },
     {
       title: 'مشاركة التطبيق',

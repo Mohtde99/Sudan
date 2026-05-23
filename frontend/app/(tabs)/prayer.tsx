@@ -79,26 +79,22 @@ export default function PrayerScreen() {
   const fetchPrayerTimes = useCallback(async (lat: number, lon: number) => {
     try {
       setLoading(true);
-      const timestamp = Math.floor(Date.now() / 1000);
-      const response = await axios.get(`https://api.aladhan.com/v1/timings/${timestamp}`, {
-        params: {
-          latitude: lat,
-          longitude: lon,
-          method: 4,
-          timezonestring: SAUDI_TIMEZONE,
-          school: 0,
-        },
+      const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL;
+      const response = await axios.post(`${backendUrl}/api/prayer-times`, {
+        latitude: lat,
+        longitude: lon,
+        timezone: 3,
       });
 
-      const timings = response?.data?.data?.timings;
-      if (timings) {
+      const times = response?.data?.times;
+      if (times) {
         setPrayerTimes({
-          fajr: timings.Fajr,
-          sunrise: timings.Sunrise,
-          dhuhr: timings.Dhuhr,
-          asr: timings.Asr,
-          maghrib: timings.Maghrib,
-          isha: timings.Isha,
+          fajr: times.Fajr,
+          sunrise: times.Sunrise,
+          dhuhr: times.Dhuhr,
+          asr: times.Asr,
+          maghrib: times.Maghrib,
+          isha: times.Isha,
         });
       } else {
         throw new Error('Invalid prayer timings response');
